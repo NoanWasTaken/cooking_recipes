@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block body %}
+<h1>Admin Dashboard</h1>
+<p class="lead">Welcome to the admin panel, {{ app.user.fullName }}!</p>
+
+<div class="row mt-4">
+    <div class="col-md-4">
+        <div class="card text-white bg-primary mb-3">
+            <div class="card-header">User Management</div>
+            <div class="card-body">
+                <h5 class="card-title">{{ totalUsers }} Users</h5>
+                <p class="card-text">Manage user accounts, roles and permissions.</p>
+                <a href="{{ path('admin_users') }}" class="btn btn-light">Manage Users</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-success mb-3">
+            <div class="card-header">Recipes Management</div>
+            <div class="card-body">
+                <h5 class="card-title">{{ totalRecipes }} Recipes</h5>
+                <p class="card-text">View, edit, and delete recipes.</p>
+                <a href="{{ path('recipes_index') }}" class="btn btn-light">Go to Recipes</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-info mb-3">
+            <div class="card-header">Ingredients Management</div>
+            <div class="card-body">
+                <h5 class="card-title">Manage Ingredients</h5>
+                <p class="card-text">View, edit, and delete ingredients.</p>
+                <a href="{{ path('ingredients_index') }}" class="btn btn-light">Go to Ingredients</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

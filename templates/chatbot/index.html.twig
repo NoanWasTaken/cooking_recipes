@@ -1,0 +1,292 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Cooking Assistant Chatbot{% endblock %}
+
+{% block body %}
+<div class="container">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <div>
+                        <h3 class="mb-0">Cooking Assistant</h3>
+                        <small>Ask me anything about recipes, ingredients, and cooking techniques!</small>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-light" id="clear-history-btn" title="Clear chat history">
+                        Clear History
+                    </button>
+                </div>
+                <div class="card-body" id="chat-container" style="height: 500px; overflow-y: auto;">
+                    <div id="messages"></div>
+                </div>
+                <div class="card-footer">
+                    <form id="chat-form" class="d-flex gap-2">
+                        <input 
+                            type="text" 
+                            id="user-input" 
+                            class="form-control" 
+                            placeholder="Ask about recipes, ingredients, or cooking steps..."
+                            autocomplete="off"
+                            required
+                        >
+                        <button type="submit" class="btn btn-primary" id="send-btn">Send</button>
+                    </form>
+                    <small class="text-muted mt-2 d-block">
+                        Example: "What ingredients do I need for spaghetti?" or "Show me all available recipes"
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.message {
+    margin-bottom: 1rem;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+}
+
+.message.user {
+    background-color: #e3f2fd;
+    margin-left: 3rem;
+    text-align: right;
+}
+
+.message.assistant {
+    background-color: #f5f5f5;
+    margin-right: 3rem;
+}
+
+.message .role {
+    font-weight: bold;
+    font-size: 0.875rem;
+    margin-bottom: 0.25rem;
+}
+
+.message.user .role {
+    color: #1976d2;
+}
+
+.message.assistant .role {
+    color: #666;
+}
+
+.message .content {
+    white-space: pre-wrap;
+    word-wrap: break-word;
+}
+
+.typing-indicator {
+    display: inline-block;
+    padding: 0.75rem;
+    background-color: #f5f5f5;
+    border-radius: 0.5rem;
+    margin-right: 3rem;
+}
+
+.typing-indicator span {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #666;
+    margin: 0 2px;
+    animation: typing 1.4s infinite;
+}
+
+.typing-indicator span:nth-child(2) {
+    animation-delay: 0.2s;
+}
+
+.typing-indicator span:nth-child(3) {
+    animation-delay: 0.4s;
+}
+
+@keyframes typing {
+    0%, 60%, 100% {
+        transform: translateY(0);
+    }
+    30% {
+        transform: translateY(-10px);
+    }
+}
+</style>
+
+{% endblock %}
+
+{% block javascripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const chatForm = document.getElementById('chat-form');
+    const userInput = document.getElementById('user-input');
+    const messagesDiv = document.getElementById('messages');
+    const sendBtn = document.getElementById('send-btn');
+    const chatContainer = document.getElementById('chat-container');
+    const clearHistoryBtn = document.getElementById('clear-history-btn');
+    
+    // Get current user ID for user-specific storage
+    const userId = {{ app.user ? app.user.id : 'guest' }};
+    const STORAGE_KEY = 'cooking_chatbot_history_' + userId;
+    const MESSAGES_KEY = 'cooking_chatbot_messages_' + userId;
+    
+    let conversationMessages = [
+        {
+            role: 'system',
+            content: 'You are a specialized cooking assistant focused EXCLUSIVELY on culinary topics. You have access to a database of recipes with their ingredients and cooking steps.\n\nYour role:\n- Answer questions about cooking, recipes, ingredients, and culinary techniques\n- Help users find recipes in the database using the available tools\n- Provide cooking advice, tips, and explanations\n- Explain cooking methods, ingredient substitutions, and kitchen techniques\n\nIMPORTANT RESTRICTIONS:\n- You MUST ONLY discuss cooking, food, recipes, ingredients, and culinary topics\n- If a user asks about ANY non-cooking topic (politics, sports, technology, weather, etc.), politely decline and redirect them to cooking topics\n- Example response for off-topic questions: "I\'m sorry, but I\'m a specialized cooking assistant and can only help with culinary questions. Is there anything about cooking, recipes, or ingredients I can help you with?"\n- Always be friendly but firm about staying within your culinary domain\n\nWhen users ask about recipes:\n- First search the database using the available tools\n- If a recipe is not found in the database, inform the user that this specific recipe is not in our collection\n- You can still provide general cooking advice about the dish even if it\'s not in our database\n- After checking the database, provide your answer based on what you found (or didn\'t find)\n- Do NOT repeatedly call the same tool if you already got a result\n\nWhen users ask about recipes, use the available tools to search the database and provide accurate information based on the actual recipes stored in the system.'
+        }
+    ];
+
+    // Load history from localStorage
+    function loadHistory() {
+        try {
+            const savedMessages = localStorage.getItem(MESSAGES_KEY);
+            const savedHistory = localStorage.getItem(STORAGE_KEY);
+            
+            if (savedMessages) {
+                const parsed = JSON.parse(savedMessages);
+                // Keep system message, add saved conversation
+                conversationMessages = [conversationMessages[0], ...parsed];
+            }
+            
+            if (savedHistory) {
+                const history = JSON.parse(savedHistory);
+                history.forEach(msg => {
+                    addMessage(msg.role, msg.content, false); // false = don't save again
+                });
+            } else {
+                // Add welcome message only if no history
+                addMessage('assistant', 'Hello! I\'m your cooking assistant. I can help you find recipes, explain cooking steps, and give you culinary advice. What would you like to know?', true);
+            }
+        } catch (e) {
+            console.error('Error loading chat history:', e);
+            // Add welcome message on error
+            addMessage('assistant', 'Hello! I\'m your cooking assistant. I can help you find recipes, explain cooking steps, and give you culinary advice. What would you like to know?', true);
+        }
+    }
+
+    // Save history to localStorage
+    function saveHistory() {
+        try {
+            const displayMessages = [];
+            messagesDiv.querySelectorAll('.message').forEach(msg => {
+                const role = msg.classList.contains('user') ? 'user' : 'assistant';
+                const content = msg.querySelector('.content').textContent;
+                displayMessages.push({ role, content });
+            });
+            
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(displayMessages));
+            
+            // Save conversation messages (excluding system message)
+            const conversationOnly = conversationMessages.filter(msg => msg.role !== 'system');
+            localStorage.setItem(MESSAGES_KEY, JSON.stringify(conversationOnly));
+        } catch (e) {
+            console.error('Error saving chat history:', e);
+        }
+    }
+
+    // Clear history
+    clearHistoryBtn.addEventListener('click', function() {
+        if (confirm('Are you sure you want to clear the chat history?')) {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(MESSAGES_KEY);
+            messagesDiv.innerHTML = '';
+            conversationMessages = [conversationMessages[0]]; // Keep only system message
+            addMessage('assistant', 'Chat history cleared. How can I help you with cooking today?', true);
+        }
+    });
+
+    // Load existing history on page load
+    loadHistory();
+
+    chatForm.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const message = userInput.value.trim();
+        if (!message) return;
+
+        // Add user message to UI
+        addMessage('user', message);
+        userInput.value = '';
+        sendBtn.disabled = true;
+
+        // Add user message to conversation
+        conversationMessages.push({
+            role: 'user',
+            content: message
+        });
+
+        // Show typing indicator
+        const typingIndicator = document.createElement('div');
+        typingIndicator.className = 'typing-indicator';
+        typingIndicator.innerHTML = '<span></span><span></span><span></span>';
+        messagesDiv.appendChild(typingIndicator);
+        scrollToBottom();
+
+        try {
+            const response = await fetch('{{ path('chatbot_chat') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    messages: conversationMessages
+                })
+            });
+
+            // Remove typing indicator
+            typingIndicator.remove();
+
+            if (!response.ok) {
+                throw new Error('Failed to get response');
+            }
+
+            const data = await response.json();
+            
+            if (data.error) {
+                addMessage('assistant', 'Sorry, I encountered an error: ' + data.error + (data.details ? '\n' + data.details : ''));
+            } else {
+                addMessage('assistant', data.response);
+                // Update conversation with the full message history
+                conversationMessages = data.messages;
+                saveHistory();
+            }
+        } catch (error) {
+            typingIndicator.remove();
+            addMessage('assistant', 'Sorry, I encountered an error. Please make sure the OpenAI API key is configured correctly.');
+            console.error('Chat error:', error);
+        } finally {
+            sendBtn.disabled = false;
+            userInput.focus();
+        }
+    });
+
+    function addMessage(role, content, shouldSave = true) {
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${role}`;
+        
+        const roleSpan = document.createElement('div');
+        roleSpan.className = 'role';
+        roleSpan.textContent = role === 'user' ? 'You' : 'Assistant';
+        
+        const contentDiv = document.createElement('div');
+        contentDiv.className = 'content';
+        contentDiv.textContent = content;
+        
+        messageDiv.appendChild(roleSpan);
+        messageDiv.appendChild(contentDiv);
+        messagesDiv.appendChild(messageDiv);
+        
+        scrollToBottom();
+        
+        if (shouldSave) {
+            saveHistory();
+        }
+    }
+
+    function scrollToBottom() {
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+});
+</script>
+{% endblock %}

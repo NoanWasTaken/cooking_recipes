@@ -1,0 +1,21 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Edit Ingredient{% endblock %}
+
+{% block body %}
+<div class="row">
+    <div class="col-md-6 offset-md-3">
+        <h1>Edit Ingredient</h1>
+
+        <form method="post">
+            <div class="mb-3">
+                <label for="name" class="form-label">Ingredient Name</label>
+                <input type="text" class="form-control" id="name" name="name" value="{{ ingredient.name }}" required>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Update</button>
+            <a href="{{ path('ingredients_index') }}" class="btn btn-secondary">Cancel</a>
+        </form>
+    </div>
+</div>
+{% endblock %}

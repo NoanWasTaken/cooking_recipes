@@ -1,0 +1,28 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Add Step to {{ recipe.name }}{% endblock %}
+
+{% block body %}
+<div class="row">
+    <div class="col-md-6 offset-md-3">
+        <h1>Add Step to: {{ recipe.name }}</h1>
+
+        {{ form_start(form) }}
+            <div class="mb-3">
+                {{ form_label(form.name) }}
+                {{ form_widget(form.name) }}
+                {{ form_errors(form.name) }}
+            </div>
+
+            <div class="mb-3">
+                {{ form_label(form.instructions) }}
+                {{ form_widget(form.instructions) }}
+                {{ form_errors(form.instructions) }}
+            </div>
+
+            <button type="submit" class="btn btn-success">Add Step</button>
+            <a href="{{ path('recipes_edit', {'id': recipe.id}) }}" class="btn btn-secondary">Cancel</a>
+        {{ form_end(form) }}
+    </div>
+</div>
+{% endblock %}

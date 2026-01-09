@@ -1,0 +1,23 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}New Recipe{% endblock %}
+
+{% block body %}
+<div class="row">
+    <div class="col-md-8 offset-md-2">
+        <h1>Create New Recipe</h1>
+
+        {{ form_start(form) }}
+            <div class="mb-3">
+                {{ form_label(form.name) }}
+                {{ form_widget(form.name) }}
+                {{ form_errors(form.name) }}
+            </div>
+
+            <button type="submit" class="btn btn-success">Create Recipe</button>
+            <a href="{{ path('recipes_index') }}" class="btn btn-secondary">Cancel</a>
+            <p class="text-muted mt-2"><small>You will be able to add ingredients and steps after creating the recipe.</small></p>
+        {{ form_end(form) }}
+    </div>
+</div>
+{% endblock %}

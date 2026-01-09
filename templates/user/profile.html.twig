@@ -1,0 +1,36 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}My Profile{% endblock %}
+
+{% block body %}
+<div class="row">
+    <div class="col-md-8 offset-md-2">
+        <div class="card">
+            <div class="card-header">
+                <h2>My Profile</h2>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <strong>Email:</strong> {{ app.user.email }}
+                </div>
+                <div class="mb-3">
+                    <strong>First Name:</strong> {{ app.user.firstName }}
+                </div>
+                <div class="mb-3">
+                    <strong>Last Name:</strong> {{ app.user.lastName }}
+                </div>
+                <div class="mb-3">
+                    <strong>Roles:</strong>
+                    {% for role in app.user.roles %}
+                        <span class="badge bg-primary">{{ role }}</span>
+                    {% endfor %}
+                </div>
+                <hr>
+                <h4>My Actions</h4>
+                <a href="{{ path('recipes_new') }}" class="btn btn-primary">Create New Recipe</a>
+                <a href="{{ path('recipes_index') }}" class="btn btn-secondary">View All Recipes</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

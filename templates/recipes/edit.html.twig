@@ -1,0 +1,337 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Edit Recipe{% endblock %}
+
+{% block body %}
+<div class="row">
+    <div class="col-md-8 offset-md-2">
+        <h1>Edit Recipe: {{ recipe.name }}</h1>
+
+        {{ form_start(form) }}
+            <div class="mb-3">
+                {{ form_label(form.name) }}
+                {{ form_widget(form.name) }}
+                {{ form_errors(form.name) }}
+            </div>
+
+            <button type="submit" class="btn btn-primary">Update Recipe</button>
+            <a href="{{ path('recipes_show', {'id': recipe.id}) }}" class="btn btn-secondary">Cancel</a>
+        {{ form_end(form) }}
+
+        <hr class="my-4">
+
+        {# Ingredients Section #}
+        <div class="card mb-4" id="ingredients-card">
+            <div class="card-header">
+                <h3>Ingredients ({{ recipe.ingredients|length }})</h3>
+            </div>
+            <div class="card-body" id="ingredients-container">
+                <div class="mb-3">
+                    <label for="ingredient-search" class="form-label">Search and add ingredients</label>
+                    <input type="text" id="ingredient-search" class="form-control" placeholder="Start typing an ingredient name (e.g., farine)..." autocomplete="off">
+                    <div id="ingredient-suggestions" class="list-group mt-1" style="display: none; position: absolute; z-index: 1000; max-width: 500px;"></div>
+                    <small class="form-text text-muted">If the ingredient doesn't exist, it will be created automatically when you select it.</small>
+                </div>
+
+                {% if recipe.ingredients|length > 0 %}
+                    <ul class="list-group" id="ingredients-list">
+                        {% for ingredient in recipe.ingredients %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center" data-ingredient-id="{{ ingredient.id }}">
+                                {{ ingredient.name }}
+                                <button class="btn btn-sm btn-danger remove-ingredient" data-ingredient-id="{{ ingredient.id }}">Remove</button>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted" id="no-ingredients">No ingredients added yet. Use the search above to add ingredients.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Steps Section #}
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h3>Steps ({{ recipe.steps|length }})</h3>
+                <a href="{{ path('recipes_steps_new', {'id': recipe.id}) }}" class="btn btn-sm btn-success">Add Step</a>
+            </div>
+            <div class="card-body">
+                {% if recipe.steps|length > 0 %}
+                    <ol class="list-group list-group-numbered">
+                        {% for step in recipe.steps %}
+                            <li class="list-group-item d-flex justify-content-between align-items-start">
+                                <div class="ms-2 me-auto">
+                                    <div class="fw-bold">{{ step.name }}</div>
+                                    {{ step.instructions }}
+                                </div>
+                                <form method="post" action="{{ path('recipes_steps_delete', {'id': step.id}) }}" style="display:inline">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ step.id) }}">
+                                    <button class="btn btn-sm btn-danger" onclick="return confirm('Are you sure?')">Delete</button>
+                                </form>
+                            </li>
+                        {% endfor %}
+                    </ol>
+                {% else %}
+                    <p class="text-muted">No steps added yet. Click "Add Step" to add instructions.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('ingredient-search');
+    const suggestionsDiv = document.getElementById('ingredient-suggestions');
+    let ingredientsList = document.getElementById('ingredients-list');
+    let noIngredientsText = document.getElementById('no-ingredients');
+    const recipeId = {{ recipe.id }};
+    let searchTimeout = null;
+    let currentSuggestions = [];
+    let selectedIndex = -1;
+
+    // Handle Enter key to select first suggestion or create new ingredient
+    searchInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            const query = this.value.trim();
+            
+            if (query.length < 2) {
+                return;
+            }
+
+            // If there's a selected suggestion, use it
+            if (selectedIndex >= 0 && selectedIndex < currentSuggestions.length) {
+                const suggestion = currentSuggestions[selectedIndex];
+                if (suggestion.id) {
+                    addIngredientToRecipe(suggestion.id, suggestion.name);
+                } else {
+                    // It's a "create new" suggestion
+                    createAndAddIngredient(query);
+                }
+            } else if (currentSuggestions.length > 0) {
+                // Select first suggestion
+                const firstSuggestion = currentSuggestions[0];
+                if (firstSuggestion.id) {
+                    addIngredientToRecipe(firstSuggestion.id, firstSuggestion.name);
+                } else {
+                    createAndAddIngredient(query);
+                }
+            } else {
+                // No suggestions - create new
+                createAndAddIngredient(query);
+            }
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            selectedIndex = Math.min(selectedIndex + 1, currentSuggestions.length - 1);
+            updateSelectedSuggestion();
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            selectedIndex = Math.max(selectedIndex - 1, -1);
+            updateSelectedSuggestion();
+        } else if (e.key === 'Escape') {
+            suggestionsDiv.style.display = 'none';
+            selectedIndex = -1;
+        }
+    });
+
+    // Update visual indication of selected suggestion
+    function updateSelectedSuggestion() {
+        const items = suggestionsDiv.querySelectorAll('.list-group-item');
+        items.forEach((item, index) => {
+            if (index === selectedIndex) {
+                item.classList.add('active');
+            } else {
+                item.classList.remove('active');
+            }
+        });
+    }
+
+    // Search for ingredients
+    searchInput.addEventListener('input', function() {
+        clearTimeout(searchTimeout);
+        const query = this.value.trim();
+        selectedIndex = -1;
+
+        if (query.length < 2) {
+            suggestionsDiv.style.display = 'none';
+            currentSuggestions = [];
+            return;
+        }
+
+        searchTimeout = setTimeout(function() {
+            fetch('/api/ingredients/search?q=' + encodeURIComponent(query))
+                .then(response => response.json())
+                .then(ingredients => {
+                    suggestionsDiv.innerHTML = '';
+                    currentSuggestions = [];
+                    
+                    if (ingredients.length === 0) {
+                        // No results - offer to create
+                        currentSuggestions.push({ name: query, id: null });
+                        const item = document.createElement('a');
+                        item.href = '#';
+                        item.className = 'list-group-item list-group-item-action';
+                        item.innerHTML = '<strong>Create new:</strong> ' + escapeHtml(query);
+                        item.addEventListener('click', function(e) {
+                            e.preventDefault();
+                            createAndAddIngredient(query);
+                        });
+                        suggestionsDiv.appendChild(item);
+                    } else {
+                        currentSuggestions = ingredients;
+                        ingredients.forEach(function(ingredient) {
+                            const item = document.createElement('a');
+                            item.href = '#';
+                            item.className = 'list-group-item list-group-item-action';
+                            item.textContent = ingredient.name;
+                            item.addEventListener('click', function(e) {
+                                e.preventDefault();
+                                addIngredientToRecipe(ingredient.id, ingredient.name);
+                            });
+                            suggestionsDiv.appendChild(item);
+                        });
+                    }
+                    
+                    suggestionsDiv.style.display = 'block';
+                })
+                .catch(error => console.error('Error:', error));
+        }, 300);
+    });
+
+    // Hide suggestions when clicking outside
+    document.addEventListener('click', function(e) {
+        if (!searchInput.contains(e.target) && !suggestionsDiv.contains(e.target)) {
+            suggestionsDiv.style.display = 'none';
+        }
+    });
+
+    // Create new ingredient and add to recipe
+    function createAndAddIngredient(name) {
+        fetch('/api/ingredients/create', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ name: name })
+        })
+        .then(response => response.json())
+        .then(ingredient => {
+            addIngredientToRecipe(ingredient.id, ingredient.name);
+        })
+        .catch(error => console.error('Error:', error));
+    }
+
+    // Add ingredient to recipe
+    function addIngredientToRecipe(ingredientId, ingredientName) {
+        // Check if already added
+        const existing = document.querySelector(`#ingredients-list li[data-ingredient-id="${ingredientId}"]`);
+        if (existing) {
+            searchInput.value = '';
+            suggestionsDiv.style.display = 'none';
+            alert('This ingredient is already added to the recipe.');
+            return;
+        }
+
+        fetch(`/recipes/${recipeId}/ingredients/add`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ ingredientId: ingredientId })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Add to list
+                if (!ingredientsList) {
+                    // Create list if it doesn't exist
+                    const list = document.createElement('ul');
+                    list.id = 'ingredients-list';
+                    list.className = 'list-group';
+                    if (noIngredientsText) {
+                        noIngredientsText.replaceWith(list);
+                        noIngredientsText = null;
+                    } else {
+                        // Find the parent container and append
+                        const container = document.getElementById('ingredients-container');
+                        if (container) {
+                            container.appendChild(list);
+                        }
+                    }
+                    ingredientsList = list;
+                }
+                
+                const li = document.createElement('li');
+                li.className = 'list-group-item d-flex justify-content-between align-items-center';
+                li.setAttribute('data-ingredient-id', ingredientId);
+                li.innerHTML = `
+                    ${escapeHtml(ingredientName)}
+                    <button class="btn btn-sm btn-danger remove-ingredient" data-ingredient-id="${ingredientId}">Remove</button>
+                `;
+                ingredientsList.appendChild(li);
+
+                // Clear search
+                searchInput.value = '';
+                suggestionsDiv.style.display = 'none';
+
+                // Attach remove handler
+                li.querySelector('.remove-ingredient').addEventListener('click', function() {
+                    removeIngredient(ingredientId, li);
+                });
+            } else {
+                alert('Error adding ingredient: ' + (data.error || 'Unknown error'));
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            alert('Failed to add ingredient. Please try again.');
+        });
+    }
+
+    // Remove ingredient from recipe
+    function removeIngredient(ingredientId, listItem) {
+        if (!confirm('Remove this ingredient?')) return;
+
+        fetch(`/recipes/${recipeId}/ingredients/${ingredientId}/remove`, {
+            method: 'POST',
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                listItem.remove();
+                
+                // Check if list is empty
+                if (ingredientsList && ingredientsList.children.length === 0) {
+                    const p = document.createElement('p');
+                    p.className = 'text-muted';
+                    p.id = 'no-ingredients';
+                    p.textContent = 'No ingredients added yet. Use the search above to add ingredients.';
+                    ingredientsList.replaceWith(p);
+                    noIngredientsText = p;
+                    ingredientsList = null;
+                }
+            }
+        })
+        .catch(error => console.error('Error:', error));
+    }
+
+    // Attach remove handlers to existing ingredients
+    document.querySelectorAll('.remove-ingredient').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            const ingredientId = this.getAttribute('data-ingredient-id');
+            const listItem = this.closest('li');
+            removeIngredient(ingredientId, listItem);
+        });
+    });
+
+    // Helper to escape HTML
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+});
+</script>
+{% endblock %}

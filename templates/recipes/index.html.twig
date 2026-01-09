@@ -1,0 +1,62 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Recipes{% endblock %}
+
+{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>All Recipes</h1>
+    {% if is_granted('ROLE_USER') %}
+        <a href="{{ path('recipes_new') }}" class="btn btn-primary">Create New Recipe</a>
+    {% endif %}
+</div>
+
+<div class="mb-4">
+    <form method="get" action="{{ path('recipes_index') }}" class="row g-3">
+        <div class="col-auto flex-grow-1">
+            <input type="text" name="q" class="form-control" placeholder="Search recipes by name, ingredient, or author..." value="{{ query }}">
+        </div>
+        <div class="col-auto">
+            <button type="submit" class="btn btn-primary">Search</button>
+        </div>
+        {% if query %}
+            <div class="col-auto">
+                <a href="{{ path('recipes_index') }}" class="btn btn-secondary">Clear</a>
+            </div>
+        {% endif %}
+    </form>
+</div>
+
+<div class="row">
+    {% for recipe in recipes %}
+        <div class="col-md-4 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">{{ recipe.name }}</h5>
+                    <p class="card-text">
+                        <small class="text-muted">By: {{ recipe.author.fullName }}</small><br>
+                        <strong>Ingredients:</strong> {{ recipe.ingredients|length }}<br>
+                        <strong>Steps:</strong> {{ recipe.steps|length }}<br>
+                        <strong>Reviews:</strong> {{ recipe.reviews|length }}
+                    </p>
+                </div>
+                <div class="card-footer">
+                    <a href="{{ path('recipes_show', {'id': recipe.id}) }}" class="btn btn-sm btn-info">View</a>
+                    {% if is_granted('ROLE_USER') and (recipe.author == app.user or is_granted('ROLE_ADMIN')) %}
+                        <a href="{{ path('recipes_edit', {'id': recipe.id}) }}" class="btn btn-sm btn-warning">Edit</a>
+                    {% endif %}
+                    {% if is_granted('ROLE_ADMIN') %}
+                        <form method="post" action="{{ path('recipes_delete', {'id': recipe.id}) }}" style="display:inline">
+                            <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ recipe.id) }}">
+                            <button class="btn btn-sm btn-danger" onclick="return confirm('Are you sure?')">Delete</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="col-12">
+            <p class="text-center">No recipes found.</p>
+        </div>
+    {% endfor %}
+</div>
+{% endblock %}

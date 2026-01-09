@@ -1,0 +1,75 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}User Management{% endblock %}
+
+{% block body %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1>User Management</h1>
+    <a href="{{ path('admin_dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Email</th>
+                    <th>Name</th>
+                    <th>Roles</th>
+                    <th>Recipes</th>
+                    <th>Reviews</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                    <tr>
+                        <td>{{ user.id }}</td>
+                        <td>{{ user.email }}</td>
+                        <td>{{ user.fullName }}</td>
+                        <td>
+                            {% for role in user.roles %}
+                                <span class="badge 
+                                    {% if role == 'ROLE_ADMIN' %}bg-danger
+                                    {% elseif role == 'ROLE_BANNED' %}bg-dark
+                                    {% else %}bg-primary{% endif %}">
+                                    {{ role }}
+                                </span>
+                            {% endfor %}
+                        </td>
+                        <td>{{ user.recipes|length }}</td>
+                        <td>{{ user.reviews|length }}</td>
+                        <td>
+                            <div class="btn-group" role="group">
+                                <form method="post" action="{{ path('admin_users_toggle_role', {'id': user.id, 'role': 'ROLE_ADMIN'}) }}" style="display:inline">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('toggle-role' ~ user.id) }}">
+                                    <button class="btn btn-sm btn-outline-danger" type="submit">
+                                        {% if 'ROLE_ADMIN' in user.roles %}Remove{% else %}Make{% endif %} Admin
+                                    </button>
+                                </form>
+                                
+                                <form method="post" action="{{ path('admin_users_toggle_role', {'id': user.id, 'role': 'ROLE_BANNED'}) }}" style="display:inline">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('toggle-role' ~ user.id) }}">
+                                    <button class="btn btn-sm btn-outline-dark" type="submit">
+                                        {% if 'ROLE_BANNED' in user.roles %}Unban{% else %}Ban{% endif %}
+                                    </button>
+                                </form>
+
+                                {% if user != app.user %}
+                                    <form method="post" action="{{ path('admin_users_delete', {'id': user.id}) }}" style="display:inline">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('delete' ~ user.id) }}">
+                                        <button class="btn btn-sm btn-danger" onclick="return confirm('Are you sure you want to delete this user?')">
+                                            Delete
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
